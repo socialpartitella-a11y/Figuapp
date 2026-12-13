@@ -3,34 +3,94 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1115">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Figuapp">
   <title>Figuapp</title>
+  <link rel="icon" type="image/png" href="./figufav.png">
+  <link rel="apple-touch-icon" href="./figufav.png">
   <link rel="stylesheet" href="./styles/fugaz.css">
+  <style>
+    .format-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .format-option {
+      border: 2px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.04);
+      color: inherit;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-family: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .format-option.active {
+      border-color: var(--partitella, #ff6e00);
+      background: rgba(255, 110, 0, 0.16);
+    }
+
+    #app[data-output-format="panini"] .template-thumb {
+      aspect-ratio: 1080 / 1520;
+    }
+    #app[data-output-format="polaroid"] .template-thumb {
+      aspect-ratio: 1080 / 1720;
+    }
+    .template-thumb img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    #app[data-output-format="panini"] #photoPreviewFrame {
+      aspect-ratio: 1080 / 1520 !important;
+      height: auto !important;
+    }
+    #app[data-output-format="polaroid"] #photoPreviewFrame {
+      aspect-ratio: 1080 / 1720 !important;
+      height: auto !important;
+    }
+    #photoPreviewFrame img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      max-height: none;
+      object-fit: contain;
+    }
+  </style>
 </head>
 <body>
-  <main id="app">
+  <main id="app" data-output-format="panini">
     <div class="app-shell">
       <div class="topbar">
         <div class="badge">FIGUAPP</div>
-        <div class="badge" id="stepBadge">STEP 1 DI 4</div>
+        <div class="badge" id="stepBadge">STEP 1 DI 3</div>
       </div>
 
       <section class="screen" id="screen-template">
         <div class="card stack">
           <h1 class="hero-title">SCEGLI IL TEMPLATE</h1>
-          <p>Seleziona il template che vuoi usare per creare la figurina.</p>
+        </div>
+
+        <div class="card stack">
+          <span class="label">FORMATO STAMPA</span>
+          <div class="format-switch" id="formatSwitch">
+            <button type="button" class="format-option active" data-format="panini">PANINI</button>
+            <button type="button" class="format-option" data-format="polaroid">POLAROID</button>
+          </div>
         </div>
 
         <div class="template-grid" id="templateGrid"></div>
-
-        <div class="actions">
-          <button class="primary" id="goToPlayer" disabled>CONTINUA</button>
-        </div>
       </section>
 
       <section class="screen hidden" id="screen-player">
         <div class="card stack">
           <h2>PROFILO</h2>
-          <p>Scegli un profilo esistente oppure inserisci cognome, nome e numero.</p>
         </div>
 
         <div class="card form-grid">
@@ -63,8 +123,7 @@
 
       <section class="screen hidden" id="screen-photo">
         <div class="card stack">
-          <h2>FOTO</h2>
-          <p>Puoi scattare una foto, selezionarla dal rullino oppure scegliere un file.</p>
+          <h2>FOTO &amp; FIGURINA</h2>
         </div>
 
         <div class="card photo-actions">
@@ -77,37 +136,19 @@
         </div>
 
         <div class="card preview-shell">
-          <h3>ANTEPRIMA FOTO</h3>
+          <h3>ANTEPRIMA FIGURINA</h3>
           <div class="preview-frame" id="photoPreviewFrame">
-            <p class="note">NESSUNA FOTO SELEZIONATA</p>
+            <p class="note">SELEZIONA UNA FOTO PER VEDERE LA FIGURINA</p>
           </div>
         </div>
 
         <div class="actions two">
-          <button class="secondary" data-back="player">INDIETRO</button>
-          <button class="primary" id="goToPreview" disabled>GENERA FIGURINA</button>
-        </div>
-      </section>
-
-      <section class="screen hidden" id="screen-preview">
-        <div class="card stack">
-          <h2>FIGURINA</h2>
-          <p>Qui vedrai la composizione finale con foto, template e dati del profilo.</p>
-        </div>
-
-        <div class="card preview-shell">
-          <div class="preview-frame" id="finalPreviewFrame">
-            <p class="note">ANTEPRIMA NON ANCORA GENERATA</p>
-          </div>
-        </div>
-
-        <div class="actions two">
-          <button class="secondary" id="saveToFiles">SALVA</button>
-          <button class="primary" id="shareCard">CONDIVIDI</button>
+          <button class="secondary" id="saveToFiles" disabled>SALVA</button>
+          <button class="primary" id="shareCard" disabled>CONDIVIDI</button>
         </div>
 
         <div class="actions">
-          <button class="ghost" data-back="photo">INDIETRO</button>
+          <button class="ghost" data-back="player">INDIETRO</button>
         </div>
       </section>
     </div>
@@ -116,7 +157,10 @@
   <canvas id="renderCanvas" width="1080" height="1520" hidden></canvas>
 
   <script>
+    const STORAGE_PLAYERS_KEY = 'figuapp_players_v1';
+
     const state = {
+      outputFormat: 'panini',
       templates: [],
       players: [],
       selectedTemplate: null,
@@ -126,23 +170,23 @@
       finalCardDataUrl: null
     };
 
+    const appRoot = document.getElementById('app');
     const screens = {
       template: document.getElementById('screen-template'),
       player: document.getElementById('screen-player'),
-      photo: document.getElementById('screen-photo'),
-      preview: document.getElementById('screen-preview')
+      photo: document.getElementById('screen-photo')
     };
 
     const stepBadge = document.getElementById('stepBadge');
+    const formatSwitch = document.getElementById('formatSwitch');
     const templateGrid = document.getElementById('templateGrid');
     const playerSelect = document.getElementById('playerSelect');
     const firstNameInput = document.getElementById('firstName');
     const lastNameInput = document.getElementById('lastName');
     const numberInput = document.getElementById('number');
     const photoPreviewFrame = document.getElementById('photoPreviewFrame');
-    const finalPreviewFrame = document.getElementById('finalPreviewFrame');
-    const goToPlayerButton = document.getElementById('goToPlayer');
-    const goToPreviewButton = document.getElementById('goToPreview');
+    const saveToFilesButton = document.getElementById('saveToFiles');
+    const shareCardButton = document.getElementById('shareCard');
     const cameraInput = document.getElementById('cameraInput');
     const galleryInput = document.getElementById('galleryInput');
     const fileInput = document.getElementById('fileInput');
@@ -150,51 +194,191 @@
     const ctx = renderCanvas.getContext('2d');
 
     function showScreen(name) {
-      const order = ['template', 'player', 'photo', 'preview'];
+      const order = ['template', 'player', 'photo'];
       Object.entries(screens).forEach(([key, screen]) => {
         screen.classList.toggle('hidden', key !== name);
       });
-      stepBadge.textContent = `STEP ${order.indexOf(name) + 1} DI 4`;
+      stepBadge.textContent = `STEP ${order.indexOf(name) + 1} DI 3`;
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
+    function setActionButtonsEnabled(enabled) {
+      saveToFilesButton.disabled = !enabled;
+      shareCardButton.disabled = !enabled;
+    }
+
+    async function setOutputFormat(format) {
+      state.outputFormat = format === 'polaroid' ? 'polaroid' : 'panini';
+      appRoot.dataset.outputFormat = state.outputFormat;
+
+      formatSwitch.querySelectorAll('.format-option').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.format === state.outputFormat);
+      });
+
+      if (state.selectedTemplate && !isTemplateCompatible(state.selectedTemplate, state.outputFormat)) {
+        state.selectedTemplate = null;
+        state.finalCardDataUrl = null;
+        setActionButtonsEnabled(false);
+        photoPreviewFrame.innerHTML = '<p class="note">SELEZIONA UN TEMPLATE COMPATIBILE E UNA FOTO</p>';
+      }
+
+      renderTemplates();
+
+      if (state.selectedTemplate && state.selectedPlayer && state.photoDataUrl) {
+        try {
+          await renderFinalCard();
+        } catch (error) {
+          console.error(error);
+        }
+      }
+    }
+
+    function detectTemplateFormat(width, height) {
+      if (!width || !height) return 'panini';
+      const ratio = width / height;
+      return ratio <= 0.668 ? 'polaroid' : 'panini';
+    }
+
+    function isTemplateCompatible(template, format) {
+      if (template.format) {
+        return String(template.format).toLowerCase() === format;
+      }
+      return template.detectedFormat === format;
+    }
+
+    function readStoredPlayers() {
+      try {
+        const raw = localStorage.getItem(STORAGE_PLAYERS_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (error) {
+        console.warn('Lettura localStorage giocatori non riuscita:', error);
+        return [];
+      }
+    }
+
+    function writeStoredPlayers(players) {
+      try {
+        localStorage.setItem(STORAGE_PLAYERS_KEY, JSON.stringify(players));
+      } catch (error) {
+        console.warn('Salvataggio localStorage giocatori non riuscito:', error);
+      }
+    }
+
+    function isSamePlayer(a, b) {
+      return (
+        (a.firstName || '').trim().toUpperCase() === (b.firstName || '').trim().toUpperCase() &&
+        (a.lastName || '').trim().toUpperCase() === (b.lastName || '').trim().toUpperCase() &&
+        String(a.number || '').trim().toUpperCase() === String(b.number || '').trim().toUpperCase()
+      );
+    }
+
+    function mergePlayers(basePlayers, localPlayers) {
+      const merged = [];
+      [...basePlayers, ...localPlayers].forEach((player) => {
+        if (!player) return;
+        const normalized = {
+          id: String(player.id || `player-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`),
+          firstName: (player.firstName || '').trim().toUpperCase(),
+          lastName: (player.lastName || '').trim().toUpperCase(),
+          number: String(player.number || '').trim().toUpperCase()
+        };
+        if (!normalized.firstName && !normalized.lastName && !normalized.number) return;
+        const alreadyExists = merged.some((existing) => isSamePlayer(existing, normalized));
+        if (!alreadyExists) {
+          merged.push(normalized);
+        }
+      });
+      return merged;
     }
 
     async function loadTemplates() {
       const response = await fetch(`./templates/templates.json?v=${Date.now()}`);
-      state.templates = await response.json();
+      if (!response.ok) {
+        throw new Error(`Errore caricamento templates.json (HTTP ${response.status})`);
+      }
+      const rawTemplates = await response.json();
+
+      state.templates = await Promise.all(
+        rawTemplates.map(async (template) => {
+          try {
+            const img = await loadImage(encodeURI(template.image));
+            const width = img.naturalWidth || img.width;
+            const height = img.naturalHeight || img.height;
+            return {
+              ...template,
+              width,
+              height,
+              detectedFormat: detectTemplateFormat(width, height)
+            };
+          } catch (error) {
+            console.warn(`Impossibile leggere dimensioni template: ${template.name}`, error);
+            return {
+              ...template,
+              width: 0,
+              height: 0,
+              detectedFormat: 'panini'
+            };
+          }
+        })
+      );
+
       renderTemplates();
     }
 
     async function loadPlayers() {
-      const response = await fetch('./players.json');
-      state.players = await response.json();
+      const response = await fetch(`./players.json?v=${Date.now()}`);
+      if (!response.ok) {
+        throw new Error(`Errore caricamento players.json (HTTP ${response.status})`);
+      }
+      const remotePlayers = await response.json();
+      const storedPlayers = readStoredPlayers();
+      state.players = mergePlayers(Array.isArray(remotePlayers) ? remotePlayers : [], storedPlayers);
+      writeStoredPlayers(state.players);
       renderPlayers();
     }
 
     function renderTemplates() {
       templateGrid.innerHTML = '';
-      state.templates.forEach((template) => {
+      const compatibleTemplates = state.templates.filter((template) =>
+        isTemplateCompatible(template, state.outputFormat)
+      );
+
+      if (compatibleTemplates.length === 0) {
+        templateGrid.innerHTML = `
+          <div class="card stack">
+            <p class="note">NESSUN TEMPLATE COMPATIBILE CON IL FORMATO ${state.outputFormat.toUpperCase()}.</p>
+          </div>
+        `;
+        return;
+      }
+
+      compatibleTemplates.forEach((template) => {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'template-card';
-        button.style.background = `linear-gradient(180deg, ${template.dominantColor} 0%, #111 100%)`;
+        if (state.selectedTemplate && state.selectedTemplate.image === template.image) {
+          button.classList.add('selected');
+          button.style.borderColor = template.dominantColor || 'var(--partitella)';
+        }
         button.innerHTML = `
-          <div class="template-title">
-            <div>
-              <h3>${template.name}</h3>
-              <p>TEMPLATE EVENTO</p>
-            </div>
-            <span class="color-dot" style="background:${template.dominantColor}"></span>
+          <div class="template-thumb">
+            <img src="${encodeURI(template.image)}" alt="${template.name}" loading="lazy">
+          </div>
+          <div class="template-meta">
+            <span class="template-name">${template.name}</span>
           </div>
         `;
         button.addEventListener('click', () => {
           state.selectedTemplate = template;
-          goToPlayerButton.disabled = false;
           [...templateGrid.children].forEach((child) => {
-            child.style.outline = 'none';
-            child.style.transform = 'scale(1)';
+            child.classList.remove('selected');
+            child.style.borderColor = '';
           });
-          button.style.outline = `3px solid ${template.dominantColor}`;
-          button.style.outlineOffset = '2px';
-          button.style.transform = 'scale(0.985)';
+          button.classList.add('selected');
+          button.style.borderColor = template.dominantColor || 'var(--partitella)';
+          showScreen('player');
         });
         templateGrid.appendChild(button);
       });
@@ -239,12 +423,12 @@
       });
     }
 
-    function fitImageCover(image, width, height) {
-      const scale = Math.max(width / image.width, height / image.height);
+    function fitImageCover(image, boxX, boxY, boxWidth, boxHeight) {
+      const scale = Math.max(boxWidth / image.width, boxHeight / image.height);
       const drawWidth = image.width * scale;
       const drawHeight = image.height * scale;
-      const x = (width - drawWidth) / 2;
-      const y = (height - drawHeight) / 2;
+      const x = boxX + (boxWidth - drawWidth) / 2;
+      const y = boxY + (boxHeight - drawHeight) / 2;
       return { x, y, drawWidth, drawHeight };
     }
 
@@ -252,11 +436,22 @@
       if (!file) return;
       state.photoFile = file;
       state.photoDataUrl = await readFile(file);
-      photoPreviewFrame.innerHTML = `<img src="${state.photoDataUrl}" alt="ANTEPRIMA FOTO">`;
-      goToPreviewButton.disabled = false;
+      if (state.selectedTemplate && state.selectedPlayer) {
+        try {
+          await renderFinalCard();
+        } catch (error) {
+          console.error(error);
+          setActionButtonsEnabled(false);
+          photoPreviewFrame.innerHTML = '<p class="note">IMPOSSIBILE APPLICARE IL TEMPLATE ALLA FOTO.</p>';
+        }
+      } else {
+        setActionButtonsEnabled(false);
+        photoPreviewFrame.innerHTML = `<img src="${state.photoDataUrl}" alt="ANTEPRIMA FOTO">`;
+      }
     }
 
     function triggerFileInput(input) {
+      input.value = '';
       if (typeof input.showPicker === 'function') {
         input.showPicker().catch(() => input.click());
       } else {
@@ -264,25 +459,27 @@
       }
     }
 
-    function normalizeTap(button, handler) {
-      button.addEventListener('click', handler);
-      button.addEventListener('touchend', (event) => {
-        event.preventDefault();
+    function bindCleanTap(button, handler) {
+      let lastTriggerTime = 0;
+      const runOnce = () => {
+        const now = Date.now();
+        if (now - lastTriggerTime < 350) return;
+        lastTriggerTime = now;
         handler();
-      }, { passive: false });
+      };
+      button.addEventListener('click', runOnce);
     }
 
     function savePlayerProfile() {
       const firstName = firstNameInput.value.trim().toUpperCase();
       const lastName = lastNameInput.value.trim().toUpperCase();
       const number = numberInput.value.trim().toUpperCase();
-      const hasPlayerData = firstName || lastName || number;
+      const candidate = { firstName, lastName, number };
+      const hasPlayerData = Boolean(firstName || lastName || number);
 
-      const duplicatePlayer = hasPlayerData ? state.players.find((player) =>
-        (player.firstName || '').toUpperCase() === firstName &&
-        (player.lastName || '').toUpperCase() === lastName &&
-        String(player.number || '').toUpperCase() === number
-      ) : null;
+      const duplicatePlayer = hasPlayerData
+        ? state.players.find((player) => isSamePlayer(player, candidate))
+        : null;
 
       if (duplicatePlayer) {
         playerSelect.value = duplicatePlayer.id;
@@ -306,31 +503,27 @@
       };
 
       state.players.push(newPlayer);
+      writeStoredPlayers(state.players);
       renderPlayers();
       playerSelect.value = newPlayer.id;
       state.selectedPlayer = newPlayer;
     }
 
-    async function renderFinalCard() {
-      if (!state.selectedTemplate || !state.selectedPlayer || !state.photoDataUrl) return;
-
-      const [photoImage, templateImage] = await Promise.all([
-        loadImage(state.photoDataUrl),
-        loadImage(state.selectedTemplate.image)
-      ]);
+    function renderPaniniLayout(photoImage, templateImage) {
+      renderCanvas.width = 1080;
+      renderCanvas.height = 1520;
 
       ctx.clearRect(0, 0, renderCanvas.width, renderCanvas.height);
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, renderCanvas.width, renderCanvas.height);
 
-      const fit = fitImageCover(photoImage, renderCanvas.width, renderCanvas.height);
+      const fit = fitImageCover(photoImage, 0, 0, renderCanvas.width, renderCanvas.height);
       ctx.drawImage(photoImage, fit.x, fit.y, fit.drawWidth, fit.drawHeight);
       ctx.drawImage(templateImage, 0, 0, renderCanvas.width, renderCanvas.height);
 
-      // Integrazione del secondaryColor
       const dominantColor = state.selectedTemplate.dominantColor || '#F97316';
       const secondaryColor = state.selectedTemplate.secondaryColor || '#000000';
-      
+
       const firstName = state.selectedPlayer.firstName || '';
       const lastName = state.selectedPlayer.lastName || '';
       const number = state.selectedPlayer.number || '';
@@ -356,25 +549,106 @@
       ctx.strokeText(firstName, renderCanvas.width - rightTextMargin + 2, renderCanvas.height - 160);
       ctx.fillText(firstName, renderCanvas.width - rightTextMargin, renderCanvas.height - 160);
 
-      // Utilizzo del secondaryColor per il cognome
       ctx.fillStyle = secondaryColor;
       ctx.font = '108px "Fugaz One", sans-serif';
       ctx.lineWidth = 6;
       ctx.strokeStyle = 'rgba(0,0,0,0.42)';
       ctx.strokeText(lastName, renderCanvas.width - rightTextMargin + 2, renderCanvas.height - 60);
       ctx.fillText(lastName, renderCanvas.width - rightTextMargin, renderCanvas.height - 60);
+    }
+
+    function renderPolaroidLayout(photoImage, templateImage) {
+      renderCanvas.width = 1080;
+      renderCanvas.height = 1720;
+
+      ctx.clearRect(0, 0, renderCanvas.width, renderCanvas.height);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, renderCanvas.width, renderCanvas.height);
+
+      const fit = fitImageCover(photoImage, 0, 0, renderCanvas.width, renderCanvas.height);
+      ctx.drawImage(photoImage, fit.x, fit.y, fit.drawWidth, fit.drawHeight);
+      ctx.drawImage(templateImage, 0, 0, renderCanvas.width, renderCanvas.height);
+
+      const dominantColor = state.selectedTemplate.dominantColor || '#F97316';
+      const secondaryColor = state.selectedTemplate.secondaryColor || '#111111';
+
+      const firstName = state.selectedPlayer.firstName || '';
+      const lastName = state.selectedPlayer.lastName || '';
+      const number = state.selectedPlayer.number || '';
+      const marginLeft = 80;
+      const marginRight = 76;
+
+      if (number) {
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.font = '170px "Fugaz One", sans-serif';
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = 'rgba(0,0,0,0.42)';
+        ctx.strokeText(number, marginLeft + 2, 76);
+        ctx.fillStyle = dominantColor;
+        ctx.fillText(number, marginLeft, 76);
+      }
+
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'alphabetic';
+
+      if (firstName) {
+        ctx.fillStyle = dominantColor;
+        ctx.font = '62px "Fugaz One", sans-serif';
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+        ctx.strokeText(firstName, renderCanvas.width - marginRight + 2, renderCanvas.height - 175);
+        ctx.fillText(firstName, renderCanvas.width - marginRight, renderCanvas.height - 175);
+      }
+
+      if (lastName) {
+        ctx.fillStyle = secondaryColor;
+        ctx.font = '102px "Fugaz One", sans-serif';
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+        ctx.strokeText(lastName, renderCanvas.width - marginRight + 2, renderCanvas.height - 75);
+        ctx.fillText(lastName, renderCanvas.width - marginRight, renderCanvas.height - 75);
+      }
+    }
+
+    async function renderFinalCard() {
+      if (!state.selectedTemplate || !state.selectedPlayer || !state.photoDataUrl) return;
+
+      if (document.fonts && document.fonts.ready) {
+        await document.fonts.ready;
+      }
+
+      const [photoImage, templateImage] = await Promise.all([
+        loadImage(state.photoDataUrl),
+        loadImage(encodeURI(state.selectedTemplate.image))
+      ]);
+
+      if (state.outputFormat === 'polaroid') {
+        renderPolaroidLayout(photoImage, templateImage);
+      } else {
+        renderPaniniLayout(photoImage, templateImage);
+      }
 
       state.finalCardDataUrl = renderCanvas.toDataURL('image/png');
-      finalPreviewFrame.innerHTML = `<img src="${state.finalCardDataUrl}" alt="FIGURINA FINALE">`;
+      photoPreviewFrame.innerHTML = `<img src="${state.finalCardDataUrl}" alt="ANTEPRIMA FIGURINA">`;
+      setActionButtonsEnabled(true);
+    }
+
+    async function ensureCardReady() {
+      if (!state.finalCardDataUrl && state.selectedTemplate && state.selectedPlayer && state.photoDataUrl) {
+        await renderFinalCard();
+      }
+      return Boolean(state.finalCardDataUrl);
     }
 
     async function getCardFile() {
       if (!state.finalCardDataUrl) return null;
       const response = await fetch(state.finalCardDataUrl);
       const blob = await response.blob();
+      const suffix = state.outputFormat === 'polaroid' ? '-polaroid' : '';
       return new File(
         [blob],
-        `${(state.selectedPlayer?.firstName || 'figurina').toLowerCase()}-${(state.selectedPlayer?.lastName || 'player').toLowerCase()}.png`,
+        `${(state.selectedPlayer?.firstName || 'figurina').toLowerCase()}-${(state.selectedPlayer?.lastName || 'player').toLowerCase()}${suffix}.png`,
         { type: 'image/png' }
       );
     }
@@ -390,6 +664,7 @@
     }
 
     async function saveCard() {
+      if (!(await ensureCardReady())) return;
       const file = await getCardFile();
       if (!file) return;
 
@@ -406,6 +681,7 @@
     }
 
     async function shareCard() {
+      if (!(await ensureCardReady())) return;
       const file = await getCardFile();
       if (!file) return;
 
@@ -420,9 +696,13 @@
       }
     }
 
-    document.getElementById('goToPlayer').addEventListener('click', () => showScreen('player'));
+    formatSwitch.addEventListener('click', (event) => {
+      const button = event.target.closest('.format-option');
+      if (!button) return;
+      setOutputFormat(button.dataset.format);
+    });
 
-    document.getElementById('goToPhoto').addEventListener('click', () => {
+    document.getElementById('goToPhoto').addEventListener('click', async () => {
       const firstName = firstNameInput.value.trim().toUpperCase();
       const lastName = lastNameInput.value.trim().toUpperCase();
       const number = numberInput.value.trim().toUpperCase();
@@ -433,15 +713,13 @@
         number
       };
       showScreen('photo');
-    });
 
-    document.getElementById('goToPreview').addEventListener('click', async () => {
-      try {
-        await renderFinalCard();
-        showScreen('preview');
-      } catch (error) {
-        console.error(error);
-        alert('IMPOSSIBILE GENERARE LA FIGURINA. CONTROLLA TEMPLATE E FOTO.');
+      if (state.photoDataUrl && state.selectedTemplate) {
+        try {
+          await renderFinalCard();
+        } catch (error) {
+          console.error(error);
+        }
       }
     });
 
@@ -461,9 +739,9 @@
       });
     });
 
-    normalizeTap(document.getElementById('cameraButton'), () => triggerFileInput(cameraInput));
-    normalizeTap(document.getElementById('galleryButton'), () => triggerFileInput(galleryInput));
-    normalizeTap(document.getElementById('fileButton'), () => triggerFileInput(fileInput));
+    bindCleanTap(document.getElementById('cameraButton'), () => triggerFileInput(cameraInput));
+    bindCleanTap(document.getElementById('galleryButton'), () => triggerFileInput(galleryInput));
+    bindCleanTap(document.getElementById('fileButton'), () => triggerFileInput(fileInput));
 
     cameraInput.addEventListener('change', (event) => handlePhotoSelection(event.target.files[0]));
     galleryInput.addEventListener('change', (event) => handlePhotoSelection(event.target.files[0]));
@@ -473,8 +751,8 @@
       button.addEventListener('click', () => showScreen(button.dataset.back));
     });
 
-    document.getElementById('saveToFiles').addEventListener('click', saveCard);
-    document.getElementById('shareCard').addEventListener('click', shareCard);
+    saveToFilesButton.addEventListener('click', saveCard);
+    shareCardButton.addEventListener('click', shareCard);
 
     Promise.all([loadTemplates(), loadPlayers()]).catch((error) => {
       console.error(error);
