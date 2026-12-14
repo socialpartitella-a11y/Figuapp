@@ -207,8 +207,16 @@
       shareCardButton.disabled = !enabled;
     }
 
-    function normalizeFormat(value) {
-      return String(value || '').trim().toLowerCase() === 'polaroid' ? 'polaroid' : 'panini';
+    function parseTemplateFormat(value) {
+      const clean = String(value || '').trim().toLowerCase();
+      if (clean === 'polaroid') return 'polaroid';
+      if (clean === 'panini') return 'panini';
+      return null;
+    }
+
+    function getTemplateKey(template) {
+      if (!template) return '';
+      return `${template.format || ''}::${template.id || ''}::${template.image || ''}`;
     }
 
     function normalizeAssetPath(path) {
@@ -221,18 +229,19 @@
     }
 
     function isTemplateCompatible(template, format) {
-      return normalizeFormat(template.format) === format;
+      return template && template.format === format;
     }
 
     async function setOutputFormat(format) {
-      state.outputFormat = normalizeFormat(format);
-      appRoot.dataset.outputFormat = state.outputFormat;
+      const nextFormat = format === 'polaroid' ? 'polaroid' : 'panini';
+      state.outputFormat = nextFormat;
+      appRoot.dataset.outputFormat = nextFormat;
 
       formatSwitch.querySelectorAll('.format-option').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.format === state.outputFormat);
+        btn.classList.toggle('active', btn.dataset.format === nextFormat);
       });
 
-      if (state.selectedTemplate && !isTemplateCompatible(state.selectedTemplate, state.outputFormat)) {
+      if (!isTemplateCompatible(state.selectedTemplate, nextFormat)) {
         state.selectedTemplate = null;
         state.finalCardDataUrl = null;
         setActionButtonsEnabled(false);
@@ -304,11 +313,25 @@
       }
       const rawTemplates = await response.json();
 
-      state.templates = (Array.isArray(rawTemplates) ? rawTemplates : []).map((template) => ({
-        ...template,
-        image: normalizeAssetPath(template.image),
-        format: normalizeFormat(template.format)
-      }));
+      state.templates = (Array.isArray(rawTemplates) ? rawTemplates : [])
+        .map((template, index) => {
+          const parsedFormat = parseTemplateFormat(template.format);
+          if (!parsedFormat) {
+            console.warn(`Template senza format valido (${template.name || index}):`, template.format);
+            return null;
+          }
+          return {
+            ...template,
+            id: template.id || `${parsedFormat}-${index}`,
+            image: normalizeAssetPath(template.image),
+            format: parsedFormat
+          };
+        })
+        .filter(Boolean);
+
+      if (state.selectedTemplate && !isTemplateCompatible(state.selectedTemplate, state.outputFormat)) {
+        state.selectedTemplate = null;
+      }
 
       renderTemplates();
     }
@@ -327,27 +350,34 @@
 
     function renderTemplates() {
       templateGrid.innerHTML = '';
-      const compatibleTemplates = state.templates.filter((template) =>
-        isTemplateCompatible(template, state.outputFormat)
+      const activeFormat = state.outputFormat;
+      const compatibleTemplates = state.templates.filter(
+        (template) => template.format === activeFormat
       );
 
       if (compatibleTemplates.length === 0) {
         templateGrid.innerHTML = `
           <div class="card stack">
-            <p class="note">NESSUN TEMPLATE COMPATIBILE CON IL FORMATO ${state.outputFormat.toUpperCase()}.</p>
+            <p class="note">NESSUN TEMPLATE COMPATIBILE CON IL FORMATO ${activeFormat.toUpperCase()}.</p>
           </div>
         `;
         return;
       }
 
+      const selectedKey = getTemplateKey(state.selectedTemplate);
+
       compatibleTemplates.forEach((template) => {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'template-card';
-        if (state.selectedTemplate && state.selectedTemplate.image === template.image) {
+        button.dataset.templateId = template.id;
+        button.dataset.templateFormat = template.format;
+
+        if (selectedKey && selectedKey === getTemplateKey(template)) {
           button.classList.add('selected');
           button.style.borderColor = template.dominantColor || 'var(--partitella)';
         }
+
         button.innerHTML = `
           <div class="template-thumb">
             <img src="${encodeURI(template.image)}" alt="${template.name}" loading="lazy">
@@ -356,7 +386,9 @@
             <span class="template-name">${template.name}</span>
           </div>
         `;
+
         button.addEventListener('click', () => {
+          if (template.format !== state.outputFormat) return;
           state.selectedTemplate = template;
           [...templateGrid.children].forEach((child) => {
             child.classList.remove('selected');
@@ -366,6 +398,7 @@
           button.style.borderColor = template.dominantColor || 'var(--partitella)';
           showScreen('player');
         });
+
         templateGrid.appendChild(button);
       });
     }
@@ -610,7 +643,7 @@
         loadImage(encodeURI(state.selectedTemplate.image))
       ]);
 
-      if (state.outputFormat === 'polaroid') {
+      if (state.selectedTemplate.format === 'polaroid' && state.outputFormat === 'polaroid') {
         renderPolaroidLayout(photoImage, templateImage);
       } else {
         renderPaniniLayout(photoImage, templateImage);
