@@ -35,7 +35,7 @@
     "id": "vuoto",
     "name": "VUOTO",
     "format": "polaroid",
-    "image": "./templates/Template Polaroid vuoto.png",
+    "image": "./templates/Template polaroid vuoto.png",
     "dominantColor": "#FF4200",
     "secondaryColor": "#FFFFFF"
   },
@@ -43,7 +43,7 @@
     "id": "Taco",
     "name": "Taco Loco",
     "format": "polaroid",
-    "image": "./templates/Template Polaroid taco.png",
+    "image": "./templates/Template polaroid taco.png",
     "dominantColor": "#FF4200",
     "secondaryColor": "#015D50"
   },
